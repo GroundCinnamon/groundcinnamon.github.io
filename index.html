@@ -17,7 +17,7 @@
                 <input id="total-jobs" type="number" min="1" value="10">
             </label>
             <label>
-                Parts completed since last click
+                Parts completed per timing unit
                 <input id="completion-increment" type="number" min="1" step="1" value="1">
             </label>
         </div>
@@ -45,7 +45,13 @@
         </section>
 
         <div class="actions">
-            <button id="complete-button" type="button">Start tracking</button>
+            <div class="tracking-action">
+                <button id="complete-button" type="button">Start tracking</button>
+                <div class="increment-timer" aria-live="off">
+                    <span class="stat-label">Since last increment</span>
+                    <strong id="increment-timer">--:--:--</strong>
+                </div>
+            </div>
             <button id="reset-button" type="button">Reset</button>
         </div>
 

@@ -13,11 +13,13 @@ const averageTime = byId("average-time");
 const personalBest = byId("personal-best");
 const timeRemaining = byId("hours-remaining");
 const finishTime = byId("finish-time");
+const incrementTimer = byId("increment-timer");
 
 let startedAt = null;
 let lastCompletedAt = null;
 let completedParts = 0;
 let personalBestMilliseconds = null;
+let timerInterval = null;
 
 function createTimeInput(className, label, value) {
     const input = document.createElement("input");
@@ -169,6 +171,29 @@ function formatTimeRemaining(milliseconds) {
     return `${hours} hr ${minutes} min ${seconds} sec`;
 }
 
+function updateIncrementTimer() {
+    if (lastCompletedAt === null) {
+        incrementTimer.textContent = "--:--:--";
+        return;
+    }
+
+    const totalSeconds = Math.floor(Math.max(0, Date.now() - lastCompletedAt) / 1000);
+    const timeParts = [
+        Math.floor(totalSeconds / 3600),
+        Math.floor((totalSeconds % 3600) / 60),
+        totalSeconds % 60
+    ];
+    incrementTimer.textContent = timeParts.map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+function stopIncrementTimer() {
+    if (timerInterval !== null) {
+        window.clearInterval(timerInterval);
+        timerInterval = null;
+    }
+    updateIncrementTimer();
+}
+
 function getTotalParts() {
     return Math.max(1, Math.floor(Number(totalPartsInput.value) || 1));
 }
@@ -226,6 +251,8 @@ function startTracking() {
     startedAt = Date.now();
     lastCompletedAt = startedAt;
     status.textContent = "Tracking started. Set the increment and complete parts as you go.";
+    updateIncrementTimer();
+    timerInterval = window.setInterval(updateIncrementTimer, 1000);
 }
 
 function completeParts() {
@@ -247,6 +274,7 @@ function completeParts() {
     completedParts += increment;
     lastCompletedAt = now;
     status.textContent = `${increment} ${increment === 1 ? "part" : "parts"} marked complete.`;
+    updateIncrementTimer();
 }
 
 addBreakRow("09:30", "09:45");
@@ -263,6 +291,7 @@ resetButton.addEventListener("click", () => {
     lastCompletedAt = null;
     completedParts = 0;
     personalBestMilliseconds = null;
+    stopIncrementTimer();
     status.textContent = "Tracking reset. Press Start tracking when you’re ready.";
     updateDisplay();
 });
@@ -279,3 +308,4 @@ completeButton.addEventListener("click", () => {
 totalPartsInput.addEventListener("input", updateDisplay);
 incrementInput.addEventListener("input", updateDisplay);
 updateDisplay();
+updateIncrementTimer();
