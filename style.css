@@ -38,6 +38,8 @@ h1 {
     grid-area: title;
     margin: 0 0 8px;
     color: #234b36;
+    font-size: 2.2rem;
+    text-align: center;
 }
 
 .intro {
@@ -194,6 +196,12 @@ input:focus {
     font-variant-numeric: tabular-nums;
 }
 
+.secondary-actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+}
+
 button {
     padding: 11px 16px;
     border: 0;
@@ -216,7 +224,11 @@ button:disabled {
     cursor: not-allowed;
 }
 
-.actions #reset-button {
+.secondary-actions #stop-button {
+    background: #9c7353;
+}
+
+.secondary-actions #reset-button {
     background: #244b36;
 }
 

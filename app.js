@@ -5,6 +5,7 @@ const incrementInput = byId("completion-increment");
 const breakList = byId("break-list");
 const addBreakButton = byId("add-break-button");
 const completeButton = byId("complete-button");
+const stopButton = byId("stop-button");
 const resetButton = byId("reset-button");
 const status = byId("status");
 const completedCount = byId("completed-count");
@@ -17,7 +18,10 @@ const incrementTimer = byId("increment-timer");
 
 let startedAt = null;
 let lastCompletedAt = null;
+let pausedAt = null;
+let pausedPeriods = [];
 let completedParts = 0;
+let completedWorkingMilliseconds = 0;
 let personalBestMilliseconds = null;
 let timerInterval = null;
 
@@ -27,7 +31,7 @@ function createTimeInput(className, label, value) {
     input.className = className;
     input.setAttribute("aria-label", label);
     input.value = value;
-    input.addEventListener("input", updateDisplay);
+    input.addEventListener("input", () => updateDisplay());
     return input;
 }
 
@@ -116,6 +120,40 @@ function getWorkingMilliseconds(startTime, endTime) {
     return Math.max(0, endTime - startTime - breakMilliseconds);
 }
 
+function getPausedMilliseconds(startTime, endTime, countScheduledBreaks) {
+    const periods = [...pausedPeriods];
+    if (pausedAt !== null && endTime > pausedAt) {
+        periods.push({ start: pausedAt, end: endTime });
+    }
+
+    let pausedMilliseconds = 0;
+    for (const period of periods) {
+        const overlapStart = Math.max(startTime, period.start);
+        const overlapEnd = Math.min(endTime, period.end);
+        if (overlapEnd > overlapStart) {
+            pausedMilliseconds += countScheduledBreaks
+                ? getWorkingMilliseconds(overlapStart, overlapEnd)
+                : overlapEnd - overlapStart;
+        }
+    }
+    return pausedMilliseconds;
+}
+
+function getActiveWorkingMilliseconds(startTime, endTime) {
+    return Math.max(
+        0,
+        getWorkingMilliseconds(startTime, endTime)
+            - getPausedMilliseconds(startTime, endTime, true)
+    );
+}
+
+function getElapsedMilliseconds(startTime, endTime) {
+    return Math.max(
+        0,
+        endTime - startTime - getPausedMilliseconds(startTime, endTime, false)
+    );
+}
+
 function addWorkingMilliseconds(startTime, workingMilliseconds) {
     let cursor = startTime;
     let remaining = workingMilliseconds;
@@ -171,13 +209,14 @@ function formatTimeRemaining(milliseconds) {
     return `${hours} hr ${minutes} min ${seconds} sec`;
 }
 
-function updateIncrementTimer() {
+function updateIncrementTimer(now = Date.now()) {
     if (lastCompletedAt === null) {
         incrementTimer.textContent = "--:--:--";
         return;
     }
 
-    const totalSeconds = Math.floor(Math.max(0, Date.now() - lastCompletedAt) / 1000);
+    const timerNow = pausedAt === null ? now : pausedAt;
+    const totalSeconds = Math.floor(getElapsedMilliseconds(lastCompletedAt, timerNow) / 1000);
     const timeParts = [
         Math.floor(totalSeconds / 3600),
         Math.floor((totalSeconds % 3600) / 60),
@@ -186,22 +225,31 @@ function updateIncrementTimer() {
     incrementTimer.textContent = timeParts.map((part) => String(part).padStart(2, "0")).join(":");
 }
 
-function stopIncrementTimer() {
+function restartIncrementTimer(now) {
+    if (timerInterval !== null) {
+        window.clearInterval(timerInterval);
+    }
+    updateIncrementTimer(now);
+    timerInterval = window.setInterval(updateIncrementTimer, 1000);
+}
+
+function stopIncrementTimer(now = Date.now()) {
     if (timerInterval !== null) {
         window.clearInterval(timerInterval);
         timerInterval = null;
     }
-    updateIncrementTimer();
+    updateIncrementTimer(now);
 }
 
 function getTotalParts() {
     return Math.max(1, Math.floor(Number(totalPartsInput.value) || 1));
 }
 
-function updateDisplay() {
+function updateDisplay(now = Date.now()) {
     const remainingParts = Math.max(0, getTotalParts() - completedParts);
     const increment = Number(incrementInput.value);
     const validIncrement = Number.isInteger(increment) && increment > 0;
+    updateIncrementTimer(now);
 
     completedCount.textContent = completedParts;
     remainingCount.textContent = remainingParts;
@@ -209,12 +257,16 @@ function updateDisplay() {
         ? "—"
         : formatDuration(personalBestMilliseconds);
 
-    if (startedAt === null) {
-        completeButton.textContent = "Start tracking";
-        completeButton.disabled = false;
-    } else if (remainingParts === 0) {
+    stopButton.disabled = startedAt === null || pausedAt !== null;
+    if (remainingParts === 0) {
         completeButton.textContent = "All parts complete";
         completeButton.disabled = true;
+    } else if (pausedAt !== null) {
+        completeButton.textContent = "Resume tracking";
+        completeButton.disabled = false;
+    } else if (startedAt === null) {
+        completeButton.textContent = "Start tracking";
+        completeButton.disabled = false;
     } else {
         completeButton.textContent = validIncrement
             ? `Complete ${increment} ${increment === 1 ? "part" : "parts"}`
@@ -229,7 +281,7 @@ function updateDisplay() {
         return;
     }
 
-    const averageMilliseconds = getWorkingMilliseconds(startedAt, Date.now()) / completedParts;
+    const averageMilliseconds = completedWorkingMilliseconds / completedParts;
     const remainingMilliseconds = averageMilliseconds * remainingParts;
     averageTime.textContent = formatDuration(averageMilliseconds);
     timeRemaining.textContent = formatTimeRemaining(remainingMilliseconds);
@@ -239,31 +291,51 @@ function updateDisplay() {
         return;
     }
 
-    const finish = new Date(addWorkingMilliseconds(Date.now(), remainingMilliseconds));
+    const finish = new Date(addWorkingMilliseconds(now, remainingMilliseconds));
     finishTime.textContent = finish.toLocaleTimeString([], {
+        hourCycle: "h12",
         hour: "numeric",
         minute: "2-digit",
         second: "2-digit"
     });
 }
 
-function startTracking() {
-    startedAt = Date.now();
+function startTracking(now) {
+    startedAt = now;
     lastCompletedAt = startedAt;
+    pausedAt = null;
+    pausedPeriods = [];
+    completedWorkingMilliseconds = 0;
     status.textContent = "Tracking started. Set the increment and complete parts as you go.";
-    updateIncrementTimer();
-    timerInterval = window.setInterval(updateIncrementTimer, 1000);
+    restartIncrementTimer(now);
 }
 
-function completeParts() {
+function pauseTracking(now) {
+    if (startedAt === null || pausedAt !== null) {
+        return;
+    }
+    pausedAt = now;
+    stopIncrementTimer(now);
+    status.textContent = "Tracking stopped. Press Start tracking to resume.";
+    updateDisplay(now);
+}
+
+function resumeTracking(now) {
+    pausedPeriods.push({ start: pausedAt, end: now });
+    pausedAt = null;
+    status.textContent = "Tracking resumed.";
+    restartIncrementTimer(now);
+}
+
+function completeParts(now) {
     const increment = Number(incrementInput.value);
     const remainingParts = Math.max(0, getTotalParts() - completedParts);
     if (!Number.isInteger(increment) || increment < 1 || increment > remainingParts) {
         return;
     }
 
-    const now = Date.now();
-    const batchMilliseconds = getWorkingMilliseconds(lastCompletedAt, now);
+    const batchMilliseconds = getActiveWorkingMilliseconds(lastCompletedAt, now);
+    completedWorkingMilliseconds += batchMilliseconds;
     if (batchMilliseconds > 0) {
         const perPartMilliseconds = batchMilliseconds / increment;
         if (personalBestMilliseconds === null || perPartMilliseconds < personalBestMilliseconds) {
@@ -274,7 +346,7 @@ function completeParts() {
     completedParts += increment;
     lastCompletedAt = now;
     status.textContent = `${increment} ${increment === 1 ? "part" : "parts"} marked complete.`;
-    updateIncrementTimer();
+    restartIncrementTimer(now);
 }
 
 addBreakRow("09:30", "09:45");
@@ -287,25 +359,35 @@ addBreakButton.addEventListener("click", () => {
 });
 
 resetButton.addEventListener("click", () => {
+    const now = Date.now();
     startedAt = null;
     lastCompletedAt = null;
+    pausedAt = null;
+    pausedPeriods = [];
     completedParts = 0;
+    completedWorkingMilliseconds = 0;
     personalBestMilliseconds = null;
-    stopIncrementTimer();
+    stopIncrementTimer(now);
     status.textContent = "Tracking reset. Press Start tracking when you’re ready.";
-    updateDisplay();
+    updateDisplay(now);
+});
+
+stopButton.addEventListener("click", () => {
+    pauseTracking(Date.now());
 });
 
 completeButton.addEventListener("click", () => {
+    const now = Date.now();
     if (startedAt === null) {
-        startTracking();
+        startTracking(now);
+    } else if (pausedAt !== null) {
+        resumeTracking(now);
     } else {
-        completeParts();
+        completeParts(now);
     }
-    updateDisplay();
+    updateDisplay(now);
 });
 
-totalPartsInput.addEventListener("input", updateDisplay);
-incrementInput.addEventListener("input", updateDisplay);
+totalPartsInput.addEventListener("input", () => updateDisplay());
+incrementInput.addEventListener("input", () => updateDisplay());
 updateDisplay();
-updateIncrementTimer();

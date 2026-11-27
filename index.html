@@ -48,11 +48,13 @@
             <div class="tracking-action">
                 <button id="complete-button" type="button">Start tracking</button>
                 <div class="increment-timer" aria-live="off">
-                    <span class="stat-label">Since last increment</span>
                     <strong id="increment-timer">--:--:--</strong>
                 </div>
             </div>
-            <button id="reset-button" type="button">Reset</button>
+            <div class="secondary-actions">
+                <button id="stop-button" type="button" disabled>Stop</button>
+                <button id="reset-button" type="button">Reset</button>
+            </div>
         </div>
 
         <p id="status" class="status" aria-live="polite">Start tracking when you’re ready.</p>
