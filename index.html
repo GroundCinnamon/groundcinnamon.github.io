@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Time Estimator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="estimator">
+        <h1>Job Time Estimator</h1>
+        <p class="intro">Track completed part times to estimate when you’ll finish.</p>
+
+        <div class="job-settings">
+            <label>
+                Total number of parts needed
+                <input id="total-jobs" type="number" min="1" value="10">
+            </label>
+            <label>
+                Parts completed since last click
+                <input id="completion-increment" type="number" min="1" step="1" value="1">
+            </label>
+        </div>
+
+        <section class="breaks-section" aria-labelledby="breaks-heading">
+            <div class="section-heading">
+                <div>
+                    <h2 id="breaks-heading">Daily breaks</h2>
+                    <p class="help-text">Breaks are excluded from work-time estimates.</p>
+                </div>
+                <button id="add-break-button" class="secondary-button" type="button">Add break</button>
+            </div>
+            <div class="break-table-wrap">
+                <table class="break-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Start</th>
+                            <th scope="col">End</th>
+                            <th scope="col">Remove</th>
+                        </tr>
+                    </thead>
+                    <tbody id="break-list"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <div class="actions">
+            <button id="complete-button" type="button">Start tracking</button>
+            <button id="reset-button" type="button">Reset</button>
+        </div>
+
+        <p id="status" class="status" aria-live="polite">Start tracking when you’re ready.</p>
+
+        <section class="stats" aria-label="Job time estimates">
+            <div class="stat">
+                <span class="stat-label">Completed</span>
+                <strong id="completed-count">0</strong>
+            </div>
+            <div class="stat">
+                <span class="stat-label">Remaining</span>
+                <strong id="remaining-count">10</strong>
+            </div>
+            <div class="stat">
+                <span class="stat-label">Average per part</span>
+                <strong id="average-time">—</strong>
+            </div>
+            <div class="stat">
+                <span class="stat-label">Personal best</span>
+                <strong id="personal-best">—</strong>
+            </div>
+        </section>
+
+        <section class="estimate" aria-live="polite">
+            <div>
+                <span class="stat-label">Estimated work time remaining</span>
+                <strong id="hours-remaining">—</strong>
+            </div>
+            <div>
+                <span class="stat-label">Estimated finish, including breaks</span>
+                <strong id="finish-time">—</strong>
+            </div>
+        </section>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>
