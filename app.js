@@ -7,6 +7,7 @@ const addBreakButton = byId("add-break-button");
 const completeButton = byId("complete-button");
 const stopButton = byId("stop-button");
 const resetButton = byId("reset-button");
+const resetPartButton = byId("reset-part-button");
 const status = byId("status");
 const completedCount = byId("completed-count");
 const remainingCount = byId("remaining-count");
@@ -24,6 +25,7 @@ let completedParts = 0;
 let completedWorkingMilliseconds = 0;
 let personalBestMilliseconds = null;
 let timerInterval = null;
+let resetConfirmationTimeout = null;
 
 function createTimeInput(className, label, value) {
     const input = document.createElement("input");
@@ -186,27 +188,28 @@ function addWorkingMilliseconds(startTime, workingMilliseconds) {
     return cursor;
 }
 
-function formatDuration(milliseconds) {
-    const totalMinutes = Math.floor(milliseconds / 60000);
-    const seconds = Math.round((milliseconds % 60000) / 1000);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
+function formatDurationSeconds(totalSeconds) {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
 
     if (hours > 0) {
-        return minutes === 0 ? `${hours} hr` : `${hours} hr ${minutes} min`;
+        return `${hours} hr ${minutes} min ${seconds} sec`;
     }
-    if (totalMinutes > 0) {
-        return `${totalMinutes} min`;
+    if (minutes > 0) {
+        return `${minutes} min ${seconds} sec`;
     }
-    return `${Math.max(1, seconds)} sec`;
+    return `${seconds} sec`;
+}
+
+function formatDuration(milliseconds) {
+    const totalSeconds = Math.max(0, Math.round(milliseconds / 1000));
+    return formatDurationSeconds(totalSeconds);
 }
 
 function formatTimeRemaining(milliseconds) {
     const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-    return `${hours} hr ${minutes} min ${seconds} sec`;
+    return formatDurationSeconds(totalSeconds);
 }
 
 function updateIncrementTimer(now = Date.now()) {
@@ -258,6 +261,7 @@ function updateDisplay(now = Date.now()) {
         : formatDuration(personalBestMilliseconds);
 
     stopButton.disabled = startedAt === null || pausedAt !== null;
+    resetPartButton.disabled = startedAt === null || remainingParts === 0;
     if (remainingParts === 0) {
         completeButton.textContent = "All parts complete";
         completeButton.disabled = true;
@@ -359,6 +363,21 @@ addBreakButton.addEventListener("click", () => {
 });
 
 resetButton.addEventListener("click", () => {
+    if (resetButton.dataset.confirming !== "true") {
+        resetButton.dataset.confirming = "true";
+        resetButton.textContent = "Confirm reset job";
+        status.textContent = "Press Confirm reset job again to clear this job.";
+        resetConfirmationTimeout = window.setTimeout(() => {
+            delete resetButton.dataset.confirming;
+            resetButton.textContent = "Reset job";
+            resetConfirmationTimeout = null;
+            status.textContent = "Reset confirmation expired.";
+        }, 5000);
+        return;
+    }
+
+    window.clearTimeout(resetConfirmationTimeout);
+    resetConfirmationTimeout = null;
     const now = Date.now();
     startedAt = null;
     lastCompletedAt = null;
@@ -367,8 +386,24 @@ resetButton.addEventListener("click", () => {
     completedParts = 0;
     completedWorkingMilliseconds = 0;
     personalBestMilliseconds = null;
+    delete resetButton.dataset.confirming;
+    resetButton.textContent = "Reset job";
     stopIncrementTimer(now);
     status.textContent = "Tracking reset. Press Start tracking when you’re ready.";
+    updateDisplay(now);
+});
+
+resetPartButton.addEventListener("click", () => {
+    if (startedAt === null) {
+        return;
+    }
+
+    const now = Date.now();
+    lastCompletedAt = pausedAt === null ? now : pausedAt;
+    if (pausedAt === null) {
+        restartIncrementTimer(now);
+    }
+    status.textContent = "Current part timer reset.";
     updateDisplay(now);
 });
 
